@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>تحلیل Open Interest بازار</title>
+    
+    <!-- Chart.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.js"></script>
+    
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Vazirmatn', 'Segoe UI', Tahoma, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+        
+        .header {
+            text-align: center;
+            margin-bottom: 30px;
+        }
+        
+        h1 {
+            color: white;
+            font-size: 2.5rem;
+            margin-bottom: 10px;
+            text-shadow: 0 2px 4px rgba(0,0,0,0.2);
+        }
+        
+        .subtitle {
+            color: rgba(255,255,255,0.9);
+            font-size: 1.1rem;
+        }
+        
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+        
+        .stat-card {
+            background: white;
+            border-radius: 15px;
+            padding: 20px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+            transition: transform 0.3s, box-shadow 0.3s;
+            position: relative;
+            cursor: help;
+        }
+        
+        .stat-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 15px 40px rgba(0,0,0,0.15);
+        }
+        
+        .stat-card:hover::after {
+            content: attr(title);
+            position: absolute;
+            bottom: 100%;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0,0,0,0.9);
+            color: white;
+            padding: 8px 12px;
+            border-radius: 8px;
+            font-size: 0.85rem;
+            white-space: pre-line;
+            z-index: 1000;
+            margin-bottom: 5px;
+            min-width: 200px;
+            text-align: center;
+        }
+        
+        .stat-label {
+            color: #6B7280;
+            font-size: 0.9rem;
+            margin-bottom: 8px;
+        }
+        
+        .stat-value {
+            font-size: 1.8rem;
+            font-weight: bold;
+            color: #1F2937;
+            margin-bottom: 5px;
+        }
+        
+        .stat-value.positive {
+            color: #10B981;
+        }
+        
+        .stat-value.negative {
+            color: #EF4444;
+        }
+        
+        .stat-change {
+            font-size: 0.9rem;
+        }
+        
+        .stat-change.positive {
+            color: #10B981;
+        }
+        
+        .stat-change.negative {
+            color: #EF4444;
+        }
+        
+        .chart-container {
+            background: white;
+            border-radius: 15px;
+            padding: 25px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+            height: 500px;
+        }
+        
+        #oiChart {
+            width: 100% !important;
+            height: 100% !important;
+        }
+        
+        .trend-info {
+            color: #6B7280;
+            font-size: 0.8rem;
+            margin-top: 5px;
+        }
+        
+        @media (max-width: 768px) {
+            h1 {
+                font-size: 1.8rem;
+            }
+            
+            .stats-grid {
+                grid-template-columns: 1fr;
+            }
+            
+            .chart-container {
+                height: 400px;
+            }
+        }
+        
+        /* انیمیشن بارگذاری */
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+                transform: translateY(20px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+        
+        .stat-card {
+            animation: fadeIn 0.5s ease-out forwards;
+        }
+        
+        .stat-card:nth-child(1) { animation-delay: 0.1s; }
+        .stat-card:nth-child(2) { animation-delay: 0.2s; }
+        .stat-card:nth-child(3) { animation-delay: 0.3s; }
+        .stat-card:nth-child(4) { animation-delay: 0.4s; }
+        
+        .chart-container {
+            animation: fadeIn 0.5s ease-out 0.5s forwards;
+            opacity: 0;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>📊 تحلیل Open Interest بازار</h1>
+            <p class="subtitle">تحلیل هوشمند جریان نقدینگی</p>
+        </div>
+        
+        <div class="stats-grid">
+            <div class="stat-card" title="قدرت خریداران - منفی = سیگنال مثبت">
+                <div class="stat-label">💰 OI خرید</div>
+                <div class="stat-value" id="buyOI">...</div>
+                <div class="stat-change" id="buyChange">در حال محاسبه...</div>
+            </div>
+            
+            <div class="stat-card" title="قدرت فروشندگان - مثبت = فشار فروش">
+                <div class="stat-label">📉 OI فروش</div>
+                <div class="stat-value" id="sellOI">...</div>
+                <div class="stat-change" id="sellChange">در حال محاسبه...</div>
+            </div>
+            
+            <div class="stat-card" title="خالص OI = خرید - فروش">
+                <div class="stat-label">⚖️ خالص OI</div>
+                <div class="stat-value" id="netOI">...</div>
+                <div class="stat-change" id="netChange">در حال محاسبه...</div>
+            </div>
+            
+            <div class="stat-card" title="روند کلی بازار">
+                <div class="stat-label">🎯 روند کلی</div>
+                <div class="stat-value" id="trend">...</div>
+                <div class="trend-info" id="trendInfo">در حال محاسبه...</div>
+            </div>
+        </div>
+        
+        <div class="chart-container">
+            <canvas id="oiChart"></canvas>
+        </div>
+    </div>
+    
+    <!-- اتصال به فایل JavaScript -->
+    <script src="app.js"></script>
+</body>
+</html>
